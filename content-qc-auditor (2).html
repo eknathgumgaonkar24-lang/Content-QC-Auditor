@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Content QC Auditor</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;500;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#0d0d0f;--surface:#16161a;--surface2:#1e1e24;--border:#2a2a32;--border2:#3a3a46;
+    --accent:#c8f04a;--accent2:#a8d832;--text:#f0f0f4;--muted:#7a7a8e;--faint:#2e2e38;
+    --pass:#4ade80;--pass-bg:#0f2e1a;--warn:#fbbf24;--warn-bg:#2e1f05;
+    --fail:#f87171;--fail-bg:#2e0f0f;--crit:#ff4d4d;--crit-bg:#3a0a0a;
+    --font-display:'Syne',sans-serif;--font-body:'DM Sans',sans-serif;--font-mono:'DM Mono',monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text);font-family:var(--font-body);font-size:14px;min-height:100vh;line-height:1.6;}
+
+  .header{border-bottom:1px solid var(--border);padding:0 2rem;display:flex;align-items:center;justify-content:space-between;height:60px;position:sticky;top:0;background:rgba(13,13,15,0.94);backdrop-filter:blur(12px);z-index:100;}
+  .logo{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-weight:700;font-size:16px;letter-spacing:-0.02em;color:var(--text);}
+  .logo-icon{width:28px;height:28px;background:var(--accent);border-radius:6px;display:flex;align-items:center;justify-content:center;}
+  .logo-icon svg{width:16px;height:16px;}
+  .header-badge{font-family:var(--font-mono);font-size:11px;color:var(--muted);border:1px solid var(--border);padding:3px 10px;border-radius:20px;}
+
+  .main{max-width:960px;margin:0 auto;padding:2.5rem 2rem 4rem;}
+  .page-title{font-family:var(--font-display);font-size:34px;font-weight:800;letter-spacing:-0.04em;line-height:1.1;margin-bottom:6px;}
+  .page-title span{color:var(--accent);}
+  .page-sub{color:var(--muted);font-size:14px;margin-bottom:2rem;}
+
+  /* API PROVIDER CARD */
+  .api-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:1.25rem;margin-bottom:1.5rem;}
+  .api-card-title{font-family:var(--font-mono);font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:14px;display:flex;align-items:center;gap:8px;}
+  .api-card-title::after{content:'';flex:1;height:1px;background:var(--border);}
+  .api-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
+  @media(max-width:600px){.api-grid{grid-template-columns:1fr;}}
+  .api-key-row{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;}
+  @media(max-width:500px){.api-key-row{grid-template-columns:1fr auto;}}
+  .field label{display:block;font-size:11px;font-family:var(--font-mono);color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:6px;}
+  .api-hint{font-size:11px;color:var(--muted);margin-top:6px;font-family:var(--font-mono);}
+
+  input[type=password],input[type=text],textarea,select{background:var(--bg);border:1px solid var(--border);border-radius:7px;color:var(--text);font-family:var(--font-body);font-size:13.5px;padding:9px 12px;outline:none;transition:border-color 0.15s;width:100%;}
+  input[type=password]:focus,input[type=text]:focus,textarea:focus,select:focus{border-color:var(--accent);}
+  textarea{resize:vertical;line-height:1.6;}
+  input::placeholder,textarea::placeholder{color:#3e3e50;}
+  select{cursor:pointer;-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%237a7a8e' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;padding-right:28px;}
+  select option{background:var(--surface);}
+
+  /* PROVIDER BADGE */
+  .provider-tag{display:inline-flex;align-items:center;gap:5px;font-family:var(--font-mono);font-size:10px;padding:3px 9px;border-radius:20px;border:1px solid var(--border);color:var(--muted);}
+  .provider-dot{width:6px;height:6px;border-radius:50%;}
+  .p-anthropic .provider-dot{background:#c8f04a;}
+  .p-openai .provider-dot{background:#74b9ff;}
+  .p-groq .provider-dot{background:#fd79a8;}
+  .p-gemini .provider-dot{background:#fdcb6e;}
+  .p-custom .provider-dot{background:var(--muted);}
+
+  /* SECTION HEADER */
+  .section-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:12px;flex-wrap:wrap;}
+  .section-left{display:flex;align-items:center;gap:12px;}
+  .section-label{font-family:var(--font-mono);font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.1em;}
+  .count-badge{font-family:var(--font-mono);font-size:11px;background:rgba(200,240,74,0.1);color:var(--accent);border:1px solid rgba(200,240,74,0.25);padding:2px 9px;border-radius:20px;}
+
+  /* BUTTONS */
+  .btn{display:inline-flex;align-items:center;gap:7px;padding:9px 18px;border-radius:8px;font-family:var(--font-display);font-size:13px;font-weight:600;cursor:pointer;transition:all 0.15s;border:1px solid var(--border2);background:var(--surface2);color:var(--text);letter-spacing:-0.01em;white-space:nowrap;}
+  .btn:hover{background:var(--faint);}
+  .btn:active{transform:scale(0.97);}
+  .btn-primary{background:var(--accent);color:#0d0d0f;border-color:var(--accent);font-weight:700;font-size:14px;padding:10px 26px;}
+  .btn-primary:hover{background:var(--accent2);border-color:var(--accent2);}
+  .btn-primary:disabled{opacity:0.4;cursor:not-allowed;transform:none;}
+  .btn-ghost{background:none;border:1px dashed var(--border2);color:var(--muted);}
+  .btn-ghost:hover{border-color:var(--accent);color:var(--accent);background:rgba(200,240,74,0.04);}
+  .btn-danger{background:none;border:1px solid var(--border);color:var(--muted);}
+  .btn-danger:hover{border-color:var(--fail);color:var(--fail);background:var(--fail-bg);}
+
+  /* ADD STRIP */
+  .add-big{width:100%;padding:14px;border-radius:10px;border:1px dashed var(--border2);background:none;color:var(--muted);font-family:var(--font-display);font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:all 0.15s;letter-spacing:-0.01em;}
+  .add-big:hover{border-color:var(--accent);color:var(--accent);background:rgba(200,240,74,0.03);}
+  .add-big svg{width:18px;height:18px;flex-shrink:0;}
+
+  /* BULK MODAL */
+  .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.7);backdrop-filter:blur(4px);z-index:200;display:flex;align-items:center;justify-content:center;padding:1rem;}
+  .modal{background:var(--surface);border:1px solid var(--border2);border-radius:14px;padding:1.5rem;width:100%;max-width:620px;max-height:90vh;overflow-y:auto;}
+  .modal-title{font-family:var(--font-display);font-size:18px;font-weight:700;letter-spacing:-0.02em;margin-bottom:6px;}
+  .modal-sub{font-size:13px;color:var(--muted);margin-bottom:1.25rem;line-height:1.6;}
+  .modal-sub code{font-family:var(--font-mono);background:var(--faint);padding:1px 6px;border-radius:4px;font-size:12px;color:var(--accent);}
+  .modal-actions{display:flex;gap:8px;margin-top:1rem;justify-content:flex-end;}
+
+  /* ITEM CARD */
+  .item-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:1.25rem;margin-bottom:10px;transition:border-color 0.2s;}
+  .item-card:focus-within{border-color:var(--border2);}
+  .item-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+  .item-num{font-family:var(--font-mono);font-size:11px;color:var(--accent);background:rgba(200,240,74,0.08);border:1px solid rgba(200,240,74,0.2);padding:2px 8px;border-radius:4px;}
+  .remove-btn{background:none;border:1px solid var(--border);border-radius:6px;color:var(--muted);width:28px;height:28px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:14px;transition:all 0.15s;flex-shrink:0;}
+  .remove-btn:hover{border-color:var(--fail);color:var(--fail);background:var(--fail-bg);}
+  .item-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  @media(max-width:600px){.item-fields{grid-template-columns:1fr;}}
+
+  /* MULTI-KEYWORD TAG INPUT */
+  .tag-input-wrap{background:var(--bg);border:1px solid var(--border);border-radius:7px;min-height:42px;padding:5px 8px;cursor:text;display:flex;flex-wrap:wrap;gap:5px;align-items:center;transition:border-color 0.15s;}
+  .tag-input-wrap:focus-within{border-color:var(--accent);}
+  .kw-tag{display:inline-flex;align-items:center;gap:5px;background:rgba(200,240,74,0.12);border:1px solid rgba(200,240,74,0.28);color:var(--accent);font-family:var(--font-mono);font-size:11px;padding:2px 7px 2px 9px;border-radius:4px;white-space:nowrap;max-width:200px;}
+  .kw-tag span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .kw-tag-remove{background:none;border:none;cursor:pointer;color:rgba(200,240,74,0.5);padding:0;width:14px;height:14px;display:flex;align-items:center;justify-content:center;font-size:12px;line-height:1;flex-shrink:0;transition:color 0.15s;}
+  .kw-tag-remove:hover{color:var(--fail);}
+  .tag-text-input{background:none;border:none;outline:none;color:var(--text);font-family:var(--font-body);font-size:13px;padding:2px 4px;min-width:120px;flex:1;}
+  .tag-text-input::placeholder{color:#3e3e50;}
+  .tag-hint{font-size:10px;color:var(--muted);font-family:var(--font-mono);margin-top:4px;}
+
+  /* ACTION ROW */
+  .action-row{display:flex;gap:10px;align-items:center;margin-top:1.5rem;flex-wrap:wrap;}
+
+  /* PROGRESS */
+  .progress-wrap{margin-top:1.5rem;display:none;}
+  .progress-bar{height:2px;background:var(--surface2);border-radius:2px;overflow:hidden;margin-bottom:8px;}
+  .progress-fill{height:100%;background:var(--accent);border-radius:2px;width:0%;transition:width 0.4s ease;}
+  .progress-text{font-family:var(--font-mono);font-size:11px;color:var(--muted);}
+
+  /* RESULTS */
+  .results-section{margin-top:2.5rem;}
+  .results-title{font-family:var(--font-mono);font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:16px;display:flex;align-items:center;gap:8px;}
+  .results-title::after{content:'';flex:1;height:1px;background:var(--border);}
+  .result-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;margin-bottom:14px;overflow:hidden;animation:slideIn 0.3s ease;}
+  @keyframes slideIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+  .result-head{display:flex;align-items:flex-start;justify-content:space-between;padding:1rem 1.25rem;border-bottom:1px solid var(--border);gap:12px;flex-wrap:wrap;}
+  .result-kw-col{flex:1;min-width:0;}
+  .result-kw{font-family:var(--font-display);font-weight:600;font-size:15px;letter-spacing:-0.02em;margin-bottom:6px;}
+  .result-kw-tags{display:flex;flex-wrap:wrap;gap:4px;}
+  .result-kw-pill{font-family:var(--font-mono);font-size:10px;background:rgba(200,240,74,0.08);border:1px solid rgba(200,240,74,0.18);color:rgba(200,240,74,0.7);padding:1px 7px;border-radius:4px;}
+  .status-badge{font-family:var(--font-mono);font-size:11px;font-weight:500;padding:4px 12px;border-radius:20px;text-transform:uppercase;letter-spacing:0.06em;white-space:nowrap;}
+  .badge-pass{background:var(--pass-bg);color:var(--pass);border:1px solid rgba(74,222,128,0.2);}
+  .badge-warn{background:var(--warn-bg);color:var(--warn);border:1px solid rgba(251,191,36,0.2);}
+  .badge-fail{background:var(--fail-bg);color:var(--fail);border:1px solid rgba(248,113,113,0.2);}
+  .badge-crit{background:var(--crit-bg);color:var(--crit);border:1px solid rgba(255,77,77,0.3);}
+  .badge-pending{background:var(--faint);color:var(--muted);border:1px solid var(--border);}
+  .result-body{padding:1.25rem;}
+  .scores-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:1.25rem;}
+  @media(max-width:500px){.scores-grid{grid-template-columns:repeat(2,1fr);}}
+  .score-box{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 10px;text-align:center;}
+  .score-num{font-family:var(--font-display);font-size:24px;font-weight:800;letter-spacing:-0.04em;line-height:1;margin-bottom:4px;}
+  .score-lbl{font-family:var(--font-mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;}
+  .checks-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:1.25rem;}
+  @media(max-width:500px){.checks-grid{grid-template-columns:1fr 1fr;}}
+  .check-pill{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;}
+  .check-pill-lbl{font-family:var(--font-mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:4px;}
+  .check-pill-val{font-size:12px;font-weight:500;color:var(--text);}
+  .issues-block{margin-bottom:10px;}
+  .issues-block-title{font-family:var(--font-mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:6px;display:flex;align-items:center;gap:5px;}
+  .dot{width:5px;height:5px;border-radius:50%;background:currentColor;display:inline-block;}
+  .dot-warn{color:var(--warn);}.dot-fail{color:var(--fail);}.dot-crit{color:var(--crit);}.dot-info{color:var(--muted);}
+  .issue-item{font-size:13px;color:#9090a8;padding:6px 12px;background:var(--bg);border:1px solid var(--border);border-left:2px solid var(--border2);border-radius:6px;margin-bottom:4px;line-height:1.5;}
+  .issue-item.crit{border-left-color:var(--crit);color:#c87070;background:rgba(58,10,10,0.5);}
+  .verdict-box{margin-top:14px;padding:12px 14px;background:var(--bg);border:1px solid var(--border);border-left:3px solid var(--border2);border-radius:8px;font-size:13px;color:#9090a8;line-height:1.7;}
+  .verdict-box strong{color:var(--text);font-weight:500;}
+  .pending-body{padding:1.25rem;color:var(--muted);font-size:13px;display:flex;align-items:center;gap:8px;}
+  .spinner{width:14px;height:14px;border:2px solid var(--border2);border-top-color:var(--accent);border-radius:50%;animation:spin 0.7s linear infinite;flex-shrink:0;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .error-detail{font-family:var(--font-mono);font-size:11px;color:var(--fail);background:var(--fail-bg);border:1px solid rgba(248,113,113,0.2);border-radius:6px;padding:8px 12px;margin-top:8px;word-break:break-all;white-space:pre-wrap;max-height:120px;overflow-y:auto;}
+
+  /* RANKING CHANCE */
+  .rank-block{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:16px 18px;margin-bottom:1.25rem;}
+  .rank-top{display:flex;align-items:center;gap:16px;margin-bottom:10px;flex-wrap:wrap;}
+  .rank-circle{width:76px;height:76px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-direction:column;border:3px solid;flex-shrink:0;}
+  .rank-pct{font-family:var(--font-display);font-size:24px;font-weight:800;letter-spacing:-0.04em;line-height:1;}
+  .rank-pct-sym{font-family:var(--font-mono);font-size:10px;color:var(--muted);}
+  .rank-info{flex:1;min-width:160px;}
+  .rank-title{font-family:var(--font-display);font-size:14px;font-weight:700;margin-bottom:3px;letter-spacing:-0.01em;}
+  .rank-sub{font-size:12px;color:var(--muted);line-height:1.5;}
+  .rank-bar-wrap{height:5px;background:var(--surface2);border-radius:4px;overflow:hidden;margin-top:10px;}
+  .rank-bar-fill{height:100%;border-radius:4px;transition:width 0.7s cubic-bezier(.4,0,.2,1);}
+  .rank-meter-label{display:flex;justify-content:space-between;margin-top:5px;}
+  .rank-meter-label span{font-family:var(--font-mono);font-size:10px;color:var(--muted);}
+
+  /* KEYWORD COVERAGE */
+  .kw-coverage-block{margin-bottom:1.25rem;}
+  .kw-coverage-title{font-family:var(--font-mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px;display:flex;align-items:center;gap:5px;}
+  .kw-coverage-grid{display:flex;flex-wrap:wrap;gap:6px;}
+  .kw-coverage-pill{display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:11px;padding:4px 10px;border-radius:6px;border:1px solid var(--border);}
+  .kw-coverage-pill.covered{background:var(--pass-bg);border-color:rgba(74,222,128,0.25);color:var(--pass);}
+  .kw-coverage-pill.partial{background:var(--warn-bg);border-color:rgba(251,191,36,0.25);color:var(--warn);}
+  .kw-coverage-pill.missing{background:var(--fail-bg);border-color:rgba(248,113,113,0.25);color:var(--fail);}
+  .kw-coverage-icon{font-size:10px;}
+
+  /* RECOMMENDATIONS */
+  .rec-section{margin-top:14px;border:1px solid rgba(200,240,74,0.18);border-radius:10px;overflow:hidden;}
+  .rec-header{background:rgba(200,240,74,0.07);border-bottom:1px solid rgba(200,240,74,0.14);padding:10px 14px;display:flex;align-items:center;gap:8px;}
+  .rec-icon{width:20px;height:20px;background:var(--accent);border-radius:5px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:11px;}
+  .rec-header-title{font-family:var(--font-display);font-size:13px;font-weight:700;color:var(--accent);letter-spacing:-0.01em;}
+  .rec-header-sub{font-family:var(--font-mono);font-size:10px;color:var(--muted);margin-left:auto;}
+  .rec-list{padding:10px 14px;display:flex;flex-direction:column;gap:6px;}
+  .rec-item{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;}
+  .rec-num{font-family:var(--font-mono);font-size:10px;color:var(--accent);background:rgba(200,240,74,0.1);border:1px solid rgba(200,240,74,0.2);padding:1px 7px;border-radius:4px;flex-shrink:0;margin-top:2px;}
+  .rec-text{font-size:13px;color:var(--text);line-height:1.6;}
+
+  /* EMOJI CHECK */
+  .emoji-section{margin-top:10px;border:1px solid rgba(251,191,36,0.18);border-radius:10px;overflow:hidden;}
+  .emoji-header{background:rgba(251,191,36,0.06);border-bottom:1px solid rgba(251,191,36,0.14);padding:10px 14px;display:flex;align-items:center;gap:8px;}
+  .emoji-header-title{font-family:var(--font-display);font-size:13px;font-weight:700;color:var(--warn);letter-spacing:-0.01em;}
+  .emoji-header-sub{font-family:var(--font-mono);font-size:10px;color:var(--muted);margin-left:auto;}
+  .emoji-list{padding:10px 14px;display:flex;flex-direction:column;gap:5px;}
+  .emoji-item{display:flex;gap:10px;align-items:flex-start;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:7px;}
+  .emoji-glyph{font-size:18px;flex-shrink:0;line-height:1.3;}
+  .emoji-desc{font-size:13px;color:var(--text);line-height:1.6;}
+  .emoji-where{font-size:11px;color:var(--muted);margin-top:2px;}
+
+  /* CUSTOM ENDPOINT TOGGLE */
+  .custom-endpoint-row{margin-top:10px;display:none;}
+  .custom-endpoint-row.visible{display:block;}
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="logo">
+    <div class="logo-icon">
+      <svg viewBox="0 0 16 16" fill="none">
+        <path d="M8 2L2 5v6l6 3 6-3V5L8 2z" stroke="#0d0d0f" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M8 2v11M2 5l6 3 6-3" stroke="#0d0d0f" stroke-width="1.5"/>
+      </svg>
+    </div>
+    Content QC Auditor
+  </div>
+  <span class="header-badge">SEO · Pre-publish · AI-powered</span>
+</header>
+
+<main class="main">
+  <h1 class="page-title">Audit before<br>you <span>publish</span></h1>
+  <p class="page-sub">Validate multiple content descriptions against multiple target keywords — powered by any AI provider.</p>
+
+  <!-- API PROVIDER CARD -->
+  <div class="api-card">
+    <div class="api-card-title">AI Provider &amp; API Key</div>
+
+    <div class="api-grid">
+      <div class="field">
+        <label>Provider</label>
+        <select id="providerSelect" onchange="onProviderChange()">
+          <option value="anthropic">Anthropic (Claude)</option>
+          <option value="openai">OpenAI (GPT)</option>
+          <option value="groq">Groq (LLaMA / Mixtral)</option>
+          <option value="gemini">Google Gemini</option>
+          <option value="custom">Custom / Other (OpenAI-compatible)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Model</label>
+        <input type="text" id="modelInput" placeholder="Model name" value="claude-sonnet-4-20250514">
+      </div>
+    </div>
+
+    <div class="field">
+      <label>API Key</label>
+      <div class="api-key-row">
+        <input type="password" id="apiKey" placeholder="Paste your API key here...">
+        <button class="btn" onclick="toggleKey()" id="toggleBtn" style="padding:9px 14px;font-size:12px;flex-shrink:0;">Show</button>
+      </div>
+    </div>
+
+    <div class="custom-endpoint-row" id="customEndpointRow">
+      <div class="field" style="margin-top:10px;">
+        <label>Custom Endpoint URL</label>
+        <input type="text" id="customEndpoint" placeholder="https://your-api.com/v1/chat/completions">
+      </div>
+    </div>
+
+    <p class="api-hint" id="apiHint">Your key stays in this browser tab only — never stored or sent anywhere else.</p>
+  </div>
+
+  <!-- SECTION HEADER -->
+  <div class="section-top">
+    <div class="section-left">
+      <span class="section-label">Audit items</span>
+      <span class="count-badge" id="countBadge">1 item</span>
+    </div>
+    <button class="btn btn-ghost" onclick="openBulk()" style="font-size:12px;padding:7px 14px;">
+      <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><rect x="1" y="1" width="4" height="4" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="8" y="1" width="4" height="4" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="1" y="8" width="4" height="4" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="8" y="8" width="4" height="4" rx="1" stroke="currentColor" stroke-width="1.3"/></svg>
+      Bulk paste
+    </button>
+  </div>
+
+  <div id="rows"></div>
+
+  <button class="add-big" onclick="addRow()">
+    <svg viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="8" stroke="currentColor" stroke-width="1.4"/><path d="M9 5.5v7M5.5 9h7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+    Add another audit item
+  </button>
+
+  <div class="action-row">
+    <button class="btn btn-primary" id="auditBtn" onclick="runAudit()">
+      <svg id="btnIcon" width="15" height="15" viewBox="0 0 15 15" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10 10l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <span id="btnSpinner" class="spinner" style="display:none;border-top-color:#0d0d0f;border-color:rgba(0,0,0,0.15);"></span>
+      Run audit
+    </button>
+    <button class="btn btn-danger" onclick="clearAll()">Clear all</button>
+  </div>
+
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    <span class="progress-text" id="progressText">Starting...</span>
+  </div>
+
+  <div class="results-section" id="resultsSection" style="display:none;">
+    <div class="results-title">Results</div>
+    <div id="results"></div>
+  </div>
+</main>
+
+<!-- BULK PASTE MODAL -->
+<div class="modal-overlay" id="bulkModal" style="display:none;" onclick="closeBulkOutside(event)">
+  <div class="modal">
+    <div class="modal-title">Bulk paste items</div>
+    <div class="modal-sub">
+      One item per line. Separate multiple keywords with commas, then a <code>|</code> pipe, then the content description:<br><br>
+      <code>keyword one, keyword two | Content description here...</code><br>
+      <code>dental implants Pune, implants cost | We offer dental implants...</code>
+    </div>
+    <div class="field">
+      <label>Paste your data below</label>
+      <textarea id="bulkText" style="min-height:200px;font-family:var(--font-mono);font-size:12px;" placeholder="root canal Pune, root canal cost | We offer expert root canal services...&#10;dental implants Mumbai | Get affordable dental implants at our Mumbai clinic...&#10;teeth whitening, teeth bleaching Nagpur | Professional whitening in Nagpur..."></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeBulk()">Cancel</button>
+      <button class="btn btn-primary" onclick="applyBulk()">Import rows</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── PROVIDER CONFIG ────────────────────────────────────────────────────────
+var PROVIDERS = {
+  anthropic: {
+    name: 'Anthropic',
+    defaultModel: 'claude-sonnet-4-20250514',
+    placeholder: 'sk-ant-api03-...',
+    hint: 'Your Anthropic key stays in this browser tab only — never stored or sent anywhere else.',
+    type: 'anthropic'
+  },
+  openai: {
+    name: 'OpenAI',
+    defaultModel: 'gpt-4o',
+    placeholder: 'sk-...',
+    hint: 'Your OpenAI key stays in this browser tab only — never stored or sent anywhere else.',
+    type: 'openai_compat',
+    endpoint: 'https://api.openai.com/v1/chat/completions'
+  },
+  groq: {
+    name: 'Groq',
+    defaultModel: 'llama-3.3-70b-versatile',
+    placeholder: 'gsk_...',
+    hint: 'Your Groq key stays in this browser tab only — never stored or sent anywhere else.',
+    type: 'openai_compat',
+    endpoint: 'https://api.groq.com/openai/v1/chat/completions'
+  },
+  gemini: {
+    name: 'Google Gemini',
+    defaultModel: 'gemini-2.0-flash',
+    placeholder: 'AIza...',
+    hint: 'Your Gemini key stays in this browser tab only — never stored or sent anywhere else.',
+    type: 'gemini'
+  },
+  custom: {
+    name: 'Custom',
+    defaultModel: '',
+    placeholder: 'Your API key...',
+    hint: 'Enter the OpenAI-compatible endpoint URL below. Your key stays in this tab only.',
+    type: 'openai_compat',
+    endpoint: ''
+  }
+};
+
+function onProviderChange() {
+  var pKey = document.getElementById('providerSelect').value;
+  var p = PROVIDERS[pKey];
+  document.getElementById('modelInput').value = p.defaultModel;
+  document.getElementById('apiKey').placeholder = p.placeholder;
+  document.getElementById('apiHint').textContent = p.hint;
+  var cr = document.getElementById('customEndpointRow');
+  if (pKey === 'custom') { cr.classList.add('visible'); }
+  else { cr.classList.remove('visible'); }
+}
+
+// ─── TAG INPUT SYSTEM ───────────────────────────────────────────────────────
+// rowKeywords[id] = Set of keyword strings
+var rowKeywords = {};
+
+function createTagInput(rowId, initKws) {
+  var wrap = document.createElement('div');
+  wrap.className = 'tag-input-wrap';
+  wrap.id = 'tag-wrap-' + rowId;
+  wrap.onclick = function() { var inp = document.getElementById('tag-inp-' + rowId); if(inp) inp.focus(); };
+
+  if (initKws && initKws.length) {
+    initKws.forEach(function(kw) {
+      if (kw.trim()) addTag(rowId, kw.trim(), wrap);
+    });
+  }
+
+  var inp = document.createElement('input');
+  inp.type = 'text';
+  inp.className = 'tag-text-input';
+  inp.id = 'tag-inp-' + rowId;
+  inp.placeholder = rowKeywords[rowId] && rowKeywords[rowId].size > 0 ? 'Add another...' : 'Type keyword, press Enter or comma...';
+  inp.autocomplete = 'off';
+
+  inp.addEventListener('keydown', function(e) {
+    if ((e.key === 'Enter' || e.key === ',') && this.value.trim()) {
+      e.preventDefault();
+      var val = this.value.replace(/,/g,'').trim();
+      if (val) addTag(rowId, val);
+      this.value = '';
+      this.placeholder = 'Add another...';
+    } else if (e.key === 'Backspace' && !this.value && rowKeywords[rowId] && rowKeywords[rowId].size > 0) {
+      var last = Array.from(rowKeywords[rowId]).pop();
+      if (last) removeTag(rowId, last);
+    }
+  });
+
+  inp.addEventListener('blur', function() {
+    var val = this.value.replace(/,/g,'').trim();
+    if (val) { addTag(rowId, val); this.value = ''; }
+  });
+
+  wrap.appendChild(inp);
+  return wrap;
+}
+
+function addTag(rowId, keyword, wrapEl) {
+  if (!rowKeywords[rowId]) rowKeywords[rowId] = new Set();
+  var normalized = keyword.trim();
+  if (!normalized || rowKeywords[rowId].has(normalized)) return;
+  rowKeywords[rowId].add(normalized);
+
+  var wrap = wrapEl || document.getElementById('tag-wrap-' + rowId);
+  var inp = document.getElementById('tag-inp-' + rowId);
+
+  var tag = document.createElement('span');
+  tag.className = 'kw-tag';
+  tag.id = 'tag-' + rowId + '-' + normalized.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'');
+  tag.innerHTML = '<span title="' + normalized + '">' + normalized + '</span>';
+
+  var rmBtn = document.createElement('button');
+  rmBtn.className = 'kw-tag-remove';
+  rmBtn.innerHTML = '&times;';
+  rmBtn.title = 'Remove';
+  rmBtn.onclick = function(e) { e.stopPropagation(); removeTag(rowId, normalized); };
+  tag.appendChild(rmBtn);
+
+  if (inp) { wrap.insertBefore(tag, inp); }
+  else { wrap.appendChild(tag); }
+}
+
+function removeTag(rowId, keyword) {
+  if (!rowKeywords[rowId]) return;
+  rowKeywords[rowId].delete(keyword);
+  var tagId = 'tag-' + rowId + '-' + keyword.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'');
+  var el = document.getElementById(tagId);
+  if (el) el.remove();
+}
+
+// ─── ROW MANAGEMENT ─────────────────────────────────────────────────────────
+var rowCount = 0;
+var rowIds = [];
+
+function toggleKey() {
+  var inp = document.getElementById('apiKey');
+  var btn = document.getElementById('toggleBtn');
+  if (inp.type === 'password') { inp.type = 'text'; btn.textContent = 'Hide'; }
+  else { inp.type = 'password'; btn.textContent = 'Show'; }
+}
+
+function updateCount() {
+  var n = rowIds.length;
+  document.getElementById('countBadge').textContent = n + ' item' + (n !== 1 ? 's' : '');
+}
+
+function addRow(kws, desc) {
+  rowCount++;
+  var id = rowCount;
+  rowIds.push(id);
+  rowKeywords[id] = new Set();
+
+  var container = document.getElementById('rows');
+  var div = document.createElement('div');
+  div.className = 'item-card';
+  div.id = 'row-' + id;
+
+  var header = document.createElement('div');
+  header.className = 'item-header';
+  header.innerHTML = '<span class="item-num">ITEM ' + String(rowIds.length).padStart(2,'0') + '</span>';
+  var rmBtn = document.createElement('button');
+  rmBtn.className = 'remove-btn';
+  rmBtn.innerHTML = '&#x2715;';
+  rmBtn.title = 'Remove';
+  rmBtn.onclick = function() { removeRow(id); };
+  header.appendChild(rmBtn);
+  div.appendChild(header);
+
+  var fields = document.createElement('div');
+  fields.className = 'item-fields';
+
+  // Keyword tag input field
+  var kwField = document.createElement('div');
+  kwField.className = 'field';
+  var kwLabel = document.createElement('label');
+  kwLabel.textContent = 'Target keywords';
+  kwField.appendChild(kwLabel);
+  var tagWrap = createTagInput(id, kws ? (Array.isArray(kws) ? kws : [kws]) : []);
+  kwField.appendChild(tagWrap);
+  var hint = document.createElement('div');
+  hint.className = 'tag-hint';
+  hint.textContent = 'Press Enter or comma to add · Backspace to remove last';
+  kwField.appendChild(hint);
+  fields.appendChild(kwField);
+
+  // Description textarea field
+  var descField = document.createElement('div');
+  descField.className = 'field';
+  var descLabel = document.createElement('label');
+  descLabel.textContent = 'Content description';
+  descField.appendChild(descLabel);
+  var ta = document.createElement('textarea');
+  ta.id = 'desc-' + id;
+  ta.placeholder = 'Paste the content to audit...';
+  ta.style.minHeight = '90px';
+  if (desc) ta.value = desc;
+  descField.appendChild(ta);
+  fields.appendChild(descField);
+
+  div.appendChild(fields);
+  container.appendChild(div);
+  updateCount();
+}
+
+function removeRow(id) {
+  var idx = rowIds.indexOf(id);
+  if (idx > -1) rowIds.splice(idx, 1);
+  var el = document.getElementById('row-' + id);
+  if (el) el.remove();
+  delete rowKeywords[id];
+  updateCount();
+}
+
+function clearAll() {
+  rowIds = [];
+  rowCount = 0;
+  rowKeywords = {};
+  document.getElementById('rows').innerHTML = '';
+  document.getElementById('results').innerHTML = '';
+  document.getElementById('resultsSection').style.display = 'none';
+  document.getElementById('progressWrap').style.display = 'none';
+  addRow();
+}
+
+// ─── BULK PASTE ─────────────────────────────────────────────────────────────
+function openBulk() { document.getElementById('bulkModal').style.display = 'flex'; }
+function closeBulk() { document.getElementById('bulkModal').style.display = 'none'; document.getElementById('bulkText').value = ''; }
+function closeBulkOutside(e) { if (e.target === document.getElementById('bulkModal')) closeBulk(); }
+
+function applyBulk() {
+  var raw = document.getElementById('bulkText').value.trim();
+  if (!raw) { alert('Nothing to import.'); return; }
+  var lines = raw.split('\n').map(function(l){ return l.trim(); }).filter(function(l){ return l.length > 0; });
+  var imported = 0;
+  lines.forEach(function(line) {
+    var parts = line.split('|');
+    if (parts.length >= 2) {
+      var kwPart = parts[0].trim();
+      var desc = parts.slice(1).join('|').trim();
+      if (kwPart && desc) {
+        var kws = kwPart.split(',').map(function(k){ return k.trim(); }).filter(Boolean);
+        if (kws.length && desc) { addRow(kws, desc); imported++; }
+      }
+    }
+  });
+  closeBulk();
+  if (imported === 0) alert('No valid rows found. Make sure each line has a | separator between keywords and description.');
+}
+
+// ─── RENDER HELPERS ─────────────────────────────────────────────────────────
+function badgeClass(status) {
+  if (!status) return 'badge-pending';
+  var s = status.toUpperCase();
+  if (s.indexOf('CRITICAL') > -1) return 'badge-crit';
+  if (s === 'FAIL') return 'badge-fail';
+  if (s === 'WARNING') return 'badge-warn';
+  if (s === 'PASS') return 'badge-pass';
+  return 'badge-pending';
+}
+function scoreColor(val) {
+  if (val >= 80) return '#4ade80';
+  if (val >= 55) return '#fbbf24';
+  return '#f87171';
+}
+function rankColor(v) {
+  if (v >= 70) return '#4ade80';
+  if (v >= 45) return '#fbbf24';
+  return '#f87171';
+}
+
+function renderResult(container, keywords, result, errorMsg) {
+  var kwList = Array.isArray(keywords) ? keywords : [keywords];
+  var kwDisplay = kwList.join(' + ');
+
+  if (errorMsg) {
+    container.innerHTML =
+      '<div class="result-head">' +
+        '<div class="result-kw-col"><div class="result-kw">' + kwDisplay + '</div></div>' +
+        '<span class="status-badge badge-fail">ERROR</span>' +
+      '</div>' +
+      '<div class="pending-body" style="flex-direction:column;align-items:flex-start;gap:6px;">' +
+        '<span style="color:var(--fail);">Failed to get result. Check your API key and try again.</span>' +
+        '<div class="error-detail">' + errorMsg + '</div>' +
+      '</div>';
+    return;
+  }
+
+  // Header pills
+  var pillsHtml = kwList.map(function(k){ return '<span class="result-kw-pill">' + k + '</span>'; }).join('');
+
+  // Ranking chance
+  var rc  = (result.ranking_chance != null) ? result.ranking_chance : 0;
+  var rcc = rankColor(rc);
+  var rcLabel = rc >= 70 ? 'Good ranking potential' : rc >= 45 ? 'Moderate — needs improvement' : 'Low — significant changes needed';
+  var rcSub   = rc >= 70
+    ? 'Content has strong signals to rank for these keywords.'
+    : rc >= 45
+    ? 'Relevant but missing key ranking signals. See recommendations below.'
+    : 'Content needs targeted improvements before it can compete in search.';
+
+  var rankHtml =
+    '<div class="rank-block">' +
+      '<div class="rank-top">' +
+        '<div class="rank-circle" style="border-color:' + rcc + ';color:' + rcc + '">' +
+          '<span class="rank-pct">' + rc + '</span>' +
+          '<span class="rank-pct-sym">%</span>' +
+        '</div>' +
+        '<div class="rank-info">' +
+          '<div class="rank-title" style="color:' + rcc + '">' + rcLabel + '</div>' +
+          '<div class="rank-sub">' + rcSub + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="rank-bar-wrap"><div class="rank-bar-fill" style="width:' + rc + '%;background:' + rcc + '"></div></div>' +
+      '<div class="rank-meter-label"><span>0%</span><span>Ranking chance</span><span>100%</span></div>' +
+    '</div>';
+
+  // Keyword coverage grid (multi-keyword result)
+  var coverageHtml = '';
+  if (result.keyword_coverage && result.keyword_coverage.length > 0) {
+    var pillsRows = result.keyword_coverage.map(function(kc) {
+      var cls = kc.status === 'COVERED' ? 'covered' : kc.status === 'PARTIAL' ? 'partial' : 'missing';
+      var icon = kc.status === 'COVERED' ? '✓' : kc.status === 'PARTIAL' ? '~' : '✗';
+      return '<span class="kw-coverage-pill ' + cls + '"><span class="kw-coverage-icon">' + icon + '</span>' + kc.keyword + '</span>';
+    }).join('');
+    coverageHtml =
+      '<div class="kw-coverage-block">' +
+        '<div class="kw-coverage-title"><span class="dot dot-info"></span>Keyword coverage</div>' +
+        '<div class="kw-coverage-grid">' + pillsRows + '</div>' +
+      '</div>';
+  }
+
+  // Scores
+  var scores = [
+    {label:'Relevance',val:result.relevance_score},
+    {label:'SEO match',val:result.seo_match_score},
+    {label:'Grammar',val:result.grammar_score},
+    {label:'Quality',val:result.content_quality_score}
+  ];
+  var scoresHtml = '<div class="scores-grid">' + scores.map(function(s){
+    return '<div class="score-box"><div class="score-num" style="color:' + scoreColor(s.val||0) + '">' + (s.val!=null?s.val:'—') + '</div><div class="score-lbl">' + s.label + '</div></div>';
+  }).join('') + '</div>';
+
+  // Status checks
+  var checks = [
+    {label:'Keyword match',val:result.keyword_match&&result.keyword_match.status},
+    {label:'Search intent',val:result.search_intent_match&&result.search_intent_match.status},
+    {label:'Topic consistency',val:result.topic_consistency&&result.topic_consistency.status}
+  ];
+  var checksHtml = '<div class="checks-grid">' + checks.map(function(c){
+    return '<div class="check-pill"><div class="check-pill-lbl">' + c.label + '</div><div class="check-pill-val">' + (c.val||'—') + '</div></div>';
+  }).join('') + '</div>';
+
+  // Issues
+  var issueGroups = [
+    {title:'SEO issues',items:result.seo_qc_issues,dot:'dot-info',cls:''},
+    {title:'Grammar issues',items:result.grammar_issues,dot:'dot-warn',cls:''},
+    {title:'Quality issues',items:result.quality_issues,dot:'dot-fail',cls:''},
+    {title:'Critical issues',items:result.critical_issues,dot:'dot-crit',cls:'crit'}
+  ].filter(function(g){ return g.items && g.items.filter(function(x){ return x&&x.trim(); }).length > 0; });
+  var issuesHtml = issueGroups.map(function(g){
+    return '<div class="issues-block"><div class="issues-block-title"><span class="dot ' + g.dot + '"></span>' + g.title + '</div>' +
+      g.items.filter(function(x){ return x&&x.trim(); }).map(function(i){ return '<div class="issue-item ' + g.cls + '">' + i + '</div>'; }).join('') + '</div>';
+  }).join('');
+
+  // Verdict
+  var verdictHtml = result.final_verdict ? '<div class="verdict-box"><strong>Verdict — </strong>' + result.final_verdict + '</div>' : '';
+
+  // Emoji check
+  var emojiHtml = '';
+  var emojis = result.missing_emojis;
+  if (emojis && emojis.filter(function(e){ return e && e.emoji; }).length > 0) {
+    var emojiItems = emojis.filter(function(e){ return e && e.emoji; });
+    emojiHtml =
+      '<div class="emoji-section">' +
+        '<div class="emoji-header">' +
+          '<span style="font-size:16px">&#128245;</span>' +
+          '<span class="emoji-header-title">Missing emojis detected</span>' +
+          '<span class="emoji-header-sub">' + emojiItems.length + ' suggestion' + (emojiItems.length!==1?'s':'') + '</span>' +
+        '</div>' +
+        '<div class="emoji-list">' +
+          emojiItems.map(function(e){
+            return '<div class="emoji-item">' +
+              '<span class="emoji-glyph">' + e.emoji + '</span>' +
+              '<div><div class="emoji-desc">' + e.reason + '</div>' +
+              '<div class="emoji-where">Suggested placement: ' + (e.where||'—') + '</div></div>' +
+            '</div>';
+          }).join('') +
+        '</div>' +
+      '</div>';
+  }
+
+  // Recommendations
+  var recHtml = '';
+  var recs = result.recommendations;
+  if (rc < 70 && recs && recs.filter(function(r){ return r&&r.trim(); }).length > 0) {
+    var recItems = recs.filter(function(r){ return r&&r.trim(); });
+    recHtml =
+      '<div class="rec-section">' +
+        '<div class="rec-header">' +
+          '<div class="rec-icon">&#128161;</div>' +
+          '<span class="rec-header-title">Recommendations</span>' +
+          '<span class="rec-header-sub">' + recItems.length + ' minor edit' + (recItems.length!==1?'s':'') + ' only</span>' +
+        '</div>' +
+        '<div class="rec-list">' +
+          recItems.map(function(r,i){
+            return '<div class="rec-item"><span class="rec-num">' + String(i+1).padStart(2,'0') + '</span><span class="rec-text">' + r + '</span></div>';
+          }).join('') +
+        '</div>' +
+      '</div>';
+  }
+
+  container.innerHTML =
+    '<div class="result-head">' +
+      '<div class="result-kw-col">' +
+        '<div class="result-kw">' + (kwList.length === 1 ? kwList[0] : kwList.length + ' keywords') + '</div>' +
+        '<div class="result-kw-tags">' + pillsHtml + '</div>' +
+      '</div>' +
+      '<span class="status-badge ' + badgeClass(result.overall_status) + '">' + (result.overall_status||'UNKNOWN') + '</span>' +
+    '</div>' +
+    '<div class="result-body">' + rankHtml + coverageHtml + scoresHtml + checksHtml + issuesHtml + verdictHtml + emojiHtml + recHtml + '</div>';
+}
+
+// ─── API CALL (UNIVERSAL) ────────────────────────────────────────────────────
+async function callAI(prompt) {
+  var pKey    = document.getElementById('providerSelect').value;
+  var apiKey  = document.getElementById('apiKey').value.trim();
+  var model   = document.getElementById('modelInput').value.trim();
+  var p       = PROVIDERS[pKey];
+
+  if (!apiKey) throw new Error('No API key entered.');
+
+  // ── ANTHROPIC ────────────────────────────────────────────────────────────
+  if (pKey === 'anthropic') {
+    var res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: model || 'claude-sonnet-4-20250514',
+        max_tokens: 1500,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+    var data = await res.json();
+    if (data.error) throw new Error('Anthropic API error: ' + JSON.stringify(data.error));
+    return (data.content||[]).map(function(b){ return b.text||''; }).join('');
+  }
+
+  // ── GEMINI ───────────────────────────────────────────────────────────────
+  if (pKey === 'gemini') {
+    var gemModel = model || 'gemini-2.0-flash';
+    var gemUrl = 'https://generativelanguage.googleapis.com/v1beta/models/' + gemModel + ':generateContent?key=' + apiKey;
+    var res = await fetch(gemUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { maxOutputTokens: 1500 }
+      })
+    });
+    var data = await res.json();
+    if (data.error) throw new Error('Gemini API error: ' + JSON.stringify(data.error));
+    var parts = (data.candidates||[{content:{parts:[]}}])[0].content.parts||[];
+    return parts.map(function(p){ return p.text||''; }).join('');
+  }
+
+  // ── OPENAI-COMPATIBLE (OpenAI, Groq, Custom) ─────────────────────────────
+  var endpoint = p.endpoint || document.getElementById('customEndpoint').value.trim();
+  if (!endpoint) throw new Error('No endpoint URL set. For Custom provider, enter the endpoint URL.');
+  var res = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + apiKey
+    },
+    body: JSON.stringify({
+      model: model,
+      max_tokens: 1500,
+      messages: [{ role: 'user', content: prompt }]
+    })
+  });
+  var data = await res.json();
+  if (data.error) throw new Error((PROVIDERS[pKey].name||'API') + ' error: ' + JSON.stringify(data.error));
+  return ((data.choices||[{}])[0].message||{}).content || '';
+}
+
+// ─── AUDIT LOGIC ─────────────────────────────────────────────────────────────
+async function auditOne(keywords, desc) {
+  var kwList   = Array.isArray(keywords) ? keywords : [keywords];
+  var kwString = kwList.join(', ');
+  var multiKw  = kwList.length > 1;
+
+  var coverageSchema = multiKw
+    ? '"keyword_coverage":[{"keyword":"","status":"COVERED|PARTIAL|MISSING"}],'
+    : '';
+
+  var prompt =
+    'You are a strict SEO Content Quality Control Auditor and emoji usage analyst.\n\n' +
+    'TARGET KEYWORD' + (multiKw ? 'S' : '') + ': ' + kwString + '\n' +
+    'CONTENT DESCRIPTION: ' + desc + '\n\n' +
+    'RULES:\n' +
+    '1. ranking_chance (0-100): overall likelihood this content ranks for ' + (multiKw ? 'ALL the listed keywords combined' : 'the keyword') + '.\n' +
+    (multiKw ? '2. keyword_coverage: for each keyword state COVERED (clearly present), PARTIAL (loosely referenced), or MISSING (not addressed).\n' : '') +
+    '3. If ranking_chance >= 70 set recommendations to [].\n' +
+    '4. If ranking_chance < 70 give 3-6 one-sentence minor tweaks (no rewrites). E.g. add keyword in first sentence, mention location, replace vague phrase.\n' +
+    '5. missing_emojis: check if the content is missing relevant emojis that would improve engagement. For each missing emoji provide: emoji (the actual emoji character), reason (why it fits), where (exact placement suggestion). If emojis are not appropriate or already present, return [].\n' +
+    '6. Return ONLY raw JSON, no markdown, no code fences.\n\n' +
+    '{"keywords":[],"overall_status":"PASS","relevance_score":0,"seo_match_score":0,"grammar_score":0,"content_quality_score":0,' +
+    '"ranking_chance":0,' +
+    (coverageSchema) +
+    '"keyword_match":{"status":"MATCH","explanation":""},"search_intent_match":{"status":"GOOD","explanation":""},' +
+    '"topic_consistency":{"status":"CONSISTENT","explanation":""},' +
+    '"seo_qc_issues":[],"grammar_issues":[],"quality_issues":[],"critical_issues":[],' +
+    '"missing_emojis":[{"emoji":"","reason":"","where":""}],' +
+    '"recommendations":[],' +
+    '"final_verdict":""}';
+
+  var text = await callAI(prompt);
+  var clean = text.replace(/^```json\s*/i,'').replace(/^```\s*/i,'').replace(/\s*```$/i,'').trim();
+  try { return JSON.parse(clean); }
+  catch(e) { throw new Error('JSON parse failed. Raw response:\n' + text.substring(0,500)); }
+}
+
+// ─── RUN AUDIT ───────────────────────────────────────────────────────────────
+async function runAudit() {
+  var apiKey = document.getElementById('apiKey').value.trim();
+  if (!apiKey) { alert('Please enter your API key first.'); return; }
+
+  var items = rowIds.map(function(id) {
+    var kws  = rowKeywords[id] ? Array.from(rowKeywords[id]) : [];
+    var dEl  = document.getElementById('desc-' + id);
+    var desc = (dEl ? dEl.value : '').trim();
+    return { id:id, keywords:kws, desc:desc };
+  }).filter(function(x){ return x.keywords.length > 0 && x.desc; });
+
+  if (!items.length) { alert('Please fill in at least one keyword and description pair.'); return; }
+
+  var btn           = document.getElementById('auditBtn');
+  var spinner       = document.getElementById('btnSpinner');
+  var icon          = document.getElementById('btnIcon');
+  var progressWrap  = document.getElementById('progressWrap');
+  var progressFill  = document.getElementById('progressFill');
+  var progressText  = document.getElementById('progressText');
+  var resultsSection= document.getElementById('resultsSection');
+  var resultsDiv    = document.getElementById('results');
+
+  btn.disabled = true;
+  spinner.style.display = 'block';
+  icon.style.display = 'none';
+  progressWrap.style.display = 'block';
+  resultsSection.style.display = 'block';
+  resultsDiv.innerHTML = '';
+
+  var placeholders = items.map(function(item) {
+    var kwDisplay = item.keywords.length === 1 ? item.keywords[0] : item.keywords.length + ' keywords';
+    var div = document.createElement('div');
+    div.className = 'result-card';
+    div.innerHTML =
+      '<div class="result-head">' +
+        '<div class="result-kw-col"><div class="result-kw">' + kwDisplay + '</div>' +
+        '<div class="result-kw-tags">' + item.keywords.map(function(k){ return '<span class="result-kw-pill">' + k + '</span>'; }).join('') + '</div></div>' +
+        '<span class="status-badge badge-pending">Pending</span>' +
+      '</div>' +
+      '<div class="pending-body"><span class="spinner"></span> Auditing content...</div>';
+    resultsDiv.appendChild(div);
+    return div;
+  });
+
+  for (var i = 0; i < items.length; i++) {
+    progressText.textContent = 'Auditing ' + (i+1) + ' of ' + items.length + '...';
+    progressFill.style.width = Math.round((i/items.length)*100) + '%';
+    try {
+      var result = await auditOne(items[i].keywords, items[i].desc);
+      renderResult(placeholders[i], items[i].keywords, result, null);
+    } catch(e) {
+      renderResult(placeholders[i], items[i].keywords, null, e.message||'Unknown error');
+    }
+  }
+
+  progressFill.style.width = '100%';
+  progressText.textContent = 'Done — ' + items.length + ' item' + (items.length>1?'s':'') + ' audited';
+  btn.disabled = false;
+  spinner.style.display = 'none';
+  icon.style.display = 'block';
+}
+
+// Init
+addRow();
+</script>
+</body>
+</html>
